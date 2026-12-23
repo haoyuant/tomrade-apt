@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://github.com/haoyuant/tomrade-apt/releases/download
+Suites: stable/
+Architectures: amd64 arm64
+Signed-By: /etc/apt/keyrings/tomrade.asc
