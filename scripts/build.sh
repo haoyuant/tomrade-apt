@@ -30,8 +30,11 @@ echo "The AppImage holds:"; ls -A "$work/app-dir"
 
 root="$work/root"
 mkdir -p "$root/DEBIAN" "$root/opt" "$root/usr/share/applications"
-mv "$work/app-dir/usr/share/icons" "$root/usr/share/icons"
-# AppImage-only parts: the launcher, its entry and icon, and the libraries the package depends on instead.
+for size in 256 512; do
+  mkdir -p "$root/usr/share/icons/hicolor/${size}x$size/apps"
+  convert "$work/app-dir/resources/app/assets/icon.png" -resize "${size}x$size" "$root/usr/share/icons/hicolor/${size}x$size/apps/tomrade.png"
+done
+# AppImage-only parts: the launcher, its entry and icons, and the libraries the package depends on instead.
 rm -rf "$work/app-dir"/{AppRun,.DirIcon,usr} "$work/app-dir"/*.desktop
 find "$work/app-dir" -maxdepth 1 \( -name '*.png' -o -name '*.svg' -o -type l \) -delete
 mv "$work/app-dir" "$root/opt/Tomrade"
@@ -61,7 +64,7 @@ Version: $package
 Architecture: $arch
 Maintainer: Tomrade <haoyuant@users.noreply.github.com>
 Installed-Size: $(du -sk "$root/opt" | cut -f1)
-Depends: libasound2t64 | libasound2, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libatspi2.0-0t64 | libatspi2.0-0, libcups2t64 | libcups2, libdrm2, libgbm1, libgtk-3-0t64 | libgtk-3-0, libnotify4, libnss3, libsecret-1-0, libuuid1, libxkbcommon0, libxss1, libxtst6, xdg-utils
+Depends: libc6 (>= 2.34), libstdc++6, libasound2t64 | libasound2, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libatspi2.0-0t64 | libatspi2.0-0, libcups2t64 | libcups2, libdrm2, libgbm1, libgtk-3-0t64 | libgtk-3-0, libnotify4, libnss3, libsecret-1-0, libuuid1, libxkbcommon0, libxss1, libxtst6, xdg-utils
 Section: utils
 Priority: optional
 Homepage: https://tomrade.com

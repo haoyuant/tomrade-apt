@@ -1,6 +1,5 @@
 # Follows Tomrade's stable releases: each hour, packs a new one, tries it on Ubuntu and Debian, and publishes it
 # to the apt repository, which is this repository's release named "stable".
-# GitHub turns a schedule off after 60 days without a commit here: enable it again under Actions.
 name: Publish
 
 on:
@@ -29,6 +28,18 @@ jobs:
           version="$(scripts/version.sh)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+  # GitHub turns a schedule off after 60 days without a commit; enabling the workflow starts the count again.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/publish.yml/enable"
+
   build:
     needs: version
     if: needs.version.outputs.version != ''
@@ -46,7 +57,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          command -v unsquashfs > /dev/null || { sudo apt-get update -qq; sudo apt-get install -qqy squashfs-tools; }
+          sudo apt-get update -qq
+          sudo apt-get install -qqy squashfs-tools imagemagick > /dev/null
           scripts/build.sh "$VERSION" ${{ matrix.arch }}
           dpkg-deb --info dist/*.deb
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -79,11 +91,17 @@ jobs:
         run: |
           deb="$(ls dist/*.deb)"
           if [ "$SYSTEM" = runner ]; then
-            sudo scripts/test.sh "$deb"
+            sudo SCREENSHOT=/tmp/tomrade.png scripts/test.sh "$deb"
           else
             docker run --rm --shm-size=1g --cap-add SYS_ADMIN --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
               -v "$PWD:/repo:ro" -w /repo "$SYSTEM" scripts/test.sh "$deb"
           fi
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: matrix.system == 'runner'
+        with:
+          name: screenshot-${{ matrix.arch }}
+          path: /tmp/tomrade.png
+          retention-days: 7
 
   publish:
     needs: [version, test]
@@ -114,13 +132,14 @@ jobs:
         run: |
           gh release view stable > /dev/null 2>&1 \
             || gh release create stable --title "apt repository" --notes "The files apt reads. To install Tomrade, see the README."
-          # The packages first and the signed index last, so what the index names is already there.
-          gh release upload stable dist/*.deb --clobber
-          gh release upload stable dist/Packages dist/Packages.gz dist/Release dist/InRelease --clobber
+          # The packages first, the signed index last, one at a time: gh uploads the files of one call side by side.
+          for f in dist/*.deb dist/Release dist/Packages.gz dist/Packages dist/InRelease; do
+            gh release upload stable "$f" --clobber || { sleep 10; gh release upload stable "$f" --clobber; }
+          done
           echo "Published $VERSION" >> "$GITHUB_STEP_SUMMARY"
 
   check:
-    needs: publish
+    needs: [version, publish]
     strategy:
       fail-fast: false
       matrix:
@@ -130,4 +149,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install from the published repository
-        run: sudo scripts/test.sh repository
+        env:
+          EXPECT: ${{ needs.version.outputs.version }}
+        run: sudo EXPECT="$EXPECT" scripts/test.sh repository
