@@ -12,4 +12,6 @@ apt-ftparchive -o APT::FTPArchive::Release::Origin=Tomrade -o APT::FTPArchive::R
   release . > /tmp/Release
 mv /tmp/Release Release
 gpg --batch --yes --clearsign --digest-algo SHA512 -o InRelease Release
-gpgv --keyring <(gpg --dearmor < ../tomrade.asc) InRelease
+# A file, not a pipe: gpgv reads the keyring more than once.
+gpg --dearmor < ../tomrade.asc > /tmp/tomrade.gpg
+gpgv --keyring /tmp/tomrade.gpg InRelease
